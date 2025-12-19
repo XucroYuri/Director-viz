@@ -1,0 +1,192 @@
+
+import React, { useState, useEffect } from 'react';
+import { Shot, ProjectState } from '../types';
+import { generateMatrixPrompts, generateMasterGridPrompt, generateSingleImage } from '../services/geminiService';
+import { REASSURING_MESSAGES, POSE_LABELS } from '../constants';
+import { useImageProcessing } from '../hooks/useImageProcessing';
+import { MatrixConsole } from './matrix/MatrixConsole';
+import { MatrixSlot } from './matrix/MatrixSlot';
+
+interface Props {
+  shot: Shot;
+  project: ProjectState;
+  onUpdate: (updatedShot: Shot) => void;
+  toggleNav?: () => void;
+  toggleSidebar?: () => void;
+}
+
+export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav, toggleSidebar }) => {
+  const [isBusy, setIsBusy] = useState(false);
+  const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
+  const [activeSlots, setActiveSlots] = useState<Set<number>>(new Set());
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const { sliceImageIntoNine } = useImageProcessing();
+
+  // 初始化布局索引
+  const layout = shot.matrixLayout || [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+  useEffect(() => {
+    let interval: any;
+    if (isBusy) {
+      interval = setInterval(() => setLoadingMsgIdx(p => (p + 1) % REASSURING_MESSAGES.length), 3500);
+    }
+    return () => clearInterval(interval);
+  }, [isBusy]);
+
+  const handlePreparePrompts = async () => {
+    setIsBusy(true);
+    try {
+      const p = await generateMatrixPrompts(project.artStyle, project, shot);
+      onUpdate({ ...shot, matrixPrompts: p, status: 'pending', matrixLayout: [0, 1, 2, 3, 4, 5, 6, 7, 8] });
+    } catch (e) {
+      console.error("机位分析失败:", e);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleExecute = async () => {
+    if (!shot.matrixPrompts) return;
+    setIsBusy(true);
+    onUpdate({ ...shot, status: 'generating' });
+    try {
+      // 渲染时遵循当前自定义布局顺序
+      const orderedPrompts = layout.map(idx => shot.matrixPrompts![idx]);
+      const mp = await generateMasterGridPrompt(project.artStyle, project, shot, orderedPrompts);
+      const allRefs = [
+        ...project.characters.filter(c => mp.includes(c.name) && c.refImage).map(c => c.refImage!),
+        ...project.scenes.filter(s => mp.includes(s.name) && s.refImage).map(s => s.refImage!),
+        ...project.props.filter(p => mp.includes(p.name) && p.refImage).map(p => p.refImage!)
+      ];
+      const masterImg = await generateSingleImage(mp, project.aspectRatio, project.resolution, allRefs);
+      const sliced = await sliceImageIntoNine(masterImg);
+      
+      // 注意：切分出来的 sliced 是按照 masterGrid 里的物理顺序。
+      // 我们需要将其映射回原始逻辑索引，以便后续单机位重绘。
+      const mappedResults = Array(9).fill('');
+      layout.forEach((logicalIdx, visualPos) => {
+        mappedResults[logicalIdx] = sliced[visualPos];
+      });
+
+      onUpdate({ ...shot, masterGridImage: masterImg, results: mappedResults, status: 'completed' });
+    } catch (e: any) {
+      onUpdate({ ...shot, status: 'failed' });
+    } finally { setIsBusy(false); }
+  };
+
+  const handleDrop = (targetPos: number) => {
+    if (draggedIdx === null) return;
+    const newLayout = [...layout];
+    const item = newLayout.splice(draggedIdx, 1)[0];
+    newLayout.splice(targetPos, 0, item);
+    onUpdate({ ...shot, matrixLayout: newLayout });
+    setDraggedIdx(null);
+  };
+
+  const download = (data: string, idx: number, isMaster = false) => {
+    const link = document.createElement('a');
+    link.href = data;
+    link.download = isMaster ? `SEQ${shot.id}_MASTER.png` : `SEQ${shot.id}_S${idx+1}_${POSE_LABELS[idx]}.png`;
+    link.click();
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-[#050505] relative select-none overflow-hidden">
+      <MatrixConsole 
+        shot={shot} isBusy={isBusy} 
+        onRefresh={handlePreparePrompts} 
+        onExecute={handleExecute} 
+        onDownload={() => download(shot.masterGridImage!, 0, true)} 
+        toggleNav={toggleNav}
+        toggleSidebar={toggleSidebar}
+      />
+
+      {isBusy && (
+        <div className="absolute inset-0 z-[60] bg-black/95 flex flex-col items-center justify-center animate-in fade-in duration-500">
+          <div className="relative mb-10">
+            <div className="w-20 h-20 border-[4px] border-blue-600/10 border-t-blue-500 rounded-full animate-spin" />
+            <div className="absolute inset-0 flex items-center justify-center">
+               <div className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></div>
+            </div>
+          </div>
+          <div className="text-xl font-black text-white italic text-center px-4 tracking-widest max-w-xl leading-relaxed">
+            {REASSURING_MESSAGES[loadingMsgIdx]}
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
+        {!shot.matrixPrompts && !isBusy ? (
+          <div className="h-full flex flex-col items-center justify-center gap-8 animate-in fade-in zoom-in-95 duration-700">
+             <div className="p-8 bg-zinc-900/40 border border-white/5 rounded-[2.5rem] text-center max-w-lg">
+                <div className="w-16 h-16 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <svg className="w-8 h-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" strokeWidth="1.5"/></svg>
+                </div>
+                <h2 className="text-xl font-black text-white mb-3">机位分析就绪</h2>
+                <p className="text-zinc-500 text-sm leading-relaxed mb-8">
+                  系统已准备好根据剧本描述穷举 9 个专业电影机位。您可以自由调整机位显示顺序。
+                </p>
+                <button 
+                  onClick={handlePreparePrompts}
+                  className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-[0.3em] rounded-2xl shadow-xl shadow-blue-900/20 transition-all active:scale-95"
+                >
+                  开始机位分析 (AI Analysis)
+                </button>
+             </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-[1600px] mx-auto pb-20">
+            {layout.map((logicalIdx, visualPos) => (
+              <div 
+                key={logicalIdx}
+                draggable={!isBusy}
+                onDragStart={() => setDraggedIdx(visualPos)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => handleDrop(visualPos)}
+                className={`transition-opacity duration-300 ${draggedIdx === visualPos ? 'opacity-20' : 'opacity-100'}`}
+              >
+                <MatrixSlot 
+                  index={logicalIdx} aspectRatio={project.aspectRatio} 
+                  prompt={shot.matrixPrompts?.[logicalIdx] || ''} 
+                  image={shot.results?.[logicalIdx]} 
+                  isRendering={activeSlots.has(logicalIdx)} 
+                  onRedraw={async () => {
+                    setActiveSlots(p => new Set(p).add(logicalIdx));
+                    try {
+                      const prompt = shot.matrixPrompts![logicalIdx];
+                      const img = await generateSingleImage(prompt, project.aspectRatio, "1K");
+                      const nr = [...(shot.results || Array(9).fill(''))]; nr[logicalIdx] = img;
+                      onUpdate({ ...shot, results: nr });
+                    } finally { setActiveSlots(p => { const n = new Set(p); n.delete(logicalIdx); return n; }); }
+                  }} 
+                  onDownload={() => download(shot.results![logicalIdx], logicalIdx)} 
+                  onPromptChange={(val) => {
+                    const n = [...(shot.matrixPrompts || [])]; n[logicalIdx] = val;
+                    onUpdate({ ...shot, matrixPrompts: n });
+                  }} 
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+
+      {shot.matrixPrompts && shot.status === 'pending' && !isBusy && (
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[55] animate-in slide-in-from-bottom-8 duration-700">
+           <div className="bg-zinc-900/80 backdrop-blur-3xl border border-white/10 p-2 rounded-2xl shadow-2xl flex items-center gap-4">
+              <div className="pl-6 pr-2">
+                 <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-0.5">确认预览矩阵</p>
+                 <p className="text-[9px] text-zinc-500 uppercase tracking-tighter">长按机位可拖拽调整布局顺序，微调满意后点击右侧按钮渲染</p>
+              </div>
+              <button 
+                onClick={handleExecute}
+                className="px-8 py-3.5 bg-white text-black hover:bg-blue-600 hover:text-white transition-all rounded-xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg active:scale-95"
+              >
+                确认并渲染 (Confirm & Render)
+              </button>
+           </div>
+        </div>
+      )}
+    </div>
+  );
+};
