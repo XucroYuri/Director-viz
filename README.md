@@ -19,6 +19,11 @@ npm run docker:up
 默认访问地址：
 - [http://localhost:3000](http://localhost:3000)
 
+如需强制重建镜像（例如 Dockerfile 或依赖策略变化）：
+```bash
+npm run docker:up:build
+```
+
 ### 停止
 ```bash
 npm run docker:down
