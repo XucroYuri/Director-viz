@@ -6,6 +6,7 @@ import { REASSURING_MESSAGES, POSE_LABELS } from '../constants';
 import { useImageProcessing } from '../hooks/useImageProcessing';
 import { MatrixConsole } from './matrix/MatrixConsole';
 import { MatrixSlot } from './matrix/MatrixSlot';
+import { ThemeMode } from '../hooks/useTheme';
 
 interface Props {
   shot: Shot;
@@ -13,9 +14,11 @@ interface Props {
   onUpdate: (updatedShot: Shot) => void;
   toggleNav?: () => void;
   toggleSidebar?: () => void;
+  themeMode: ThemeMode;
+  onCycleTheme: () => void;
 }
 
-export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav, toggleSidebar }) => {
+export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav, toggleSidebar, themeMode, onCycleTheme }) => {
   const [isBusy, setIsBusy] = useState(false);
   const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
   const [activeSlots, setActiveSlots] = useState<Set<number>>(new Set());
@@ -91,7 +94,7 @@ export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#050505] relative select-none overflow-hidden">
+    <div className="flex flex-col h-full bg-theme-canvas relative select-none overflow-hidden">
       <MatrixConsole 
         shot={shot} isBusy={isBusy} 
         onRefresh={handlePreparePrompts} 
@@ -99,43 +102,45 @@ export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav
         onDownload={() => download(shot.masterGridImage!, 0, true)} 
         toggleNav={toggleNav}
         toggleSidebar={toggleSidebar}
+        themeMode={themeMode}
+        onCycleTheme={onCycleTheme}
       />
 
       {isBusy && (
-        <div className="absolute inset-0 z-[60] bg-black/95 flex flex-col items-center justify-center animate-in fade-in duration-500">
+        <div className="absolute inset-0 z-[60] bg-theme-overlay flex flex-col items-center justify-center animate-in fade-in duration-500">
           <div className="relative mb-10">
-            <div className="w-20 h-20 border-[4px] border-blue-600/10 border-t-blue-500 rounded-full animate-spin" />
+            <div className="w-20 h-20 border-[4px] border-theme-subtle border-t-[var(--accent)] rounded-full animate-spin" />
             <div className="absolute inset-0 flex items-center justify-center">
-               <div className="w-2 h-2 bg-blue-500 rounded-full animate-ping"></div>
+               <div className="w-2 h-2 bg-[var(--accent)] rounded-full animate-ping"></div>
             </div>
           </div>
-          <div className="text-xl font-black text-white italic text-center px-4 tracking-widest max-w-xl leading-relaxed">
+          <div className="text-base sm:text-xl font-black text-theme-primary italic text-center px-4 tracking-[0.12em] sm:tracking-widest max-w-xl leading-relaxed">
             {REASSURING_MESSAGES[loadingMsgIdx]}
           </div>
         </div>
       )}
 
-      <main className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
+      <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 custom-scrollbar">
         {!shot.matrixPrompts && !isBusy ? (
-          <div className="h-full flex flex-col items-center justify-center gap-8 animate-in fade-in zoom-in-95 duration-700">
-             <div className="p-8 bg-zinc-900/40 border border-white/5 rounded-[2.5rem] text-center max-w-lg">
-                <div className="w-16 h-16 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <svg className="w-8 h-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" strokeWidth="1.5"/></svg>
+          <div className="h-full flex flex-col items-center justify-center gap-6 sm:gap-8 animate-in fade-in zoom-in-95 duration-700">
+             <div className="p-5 sm:p-8 surface-panel rounded-[1.75rem] sm:rounded-[2.5rem] text-center max-w-lg">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 chip-accent rounded-full flex items-center justify-center mx-auto mb-5 sm:mb-6">
+                  <svg className="w-7 h-7 sm:w-8 sm:h-8 text-theme-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" strokeWidth="1.5"/></svg>
                 </div>
-                <h2 className="text-xl font-black text-white mb-3">机位分析就绪</h2>
-                <p className="text-zinc-500 text-sm leading-relaxed mb-8">
+                <h2 className="text-lg sm:text-xl font-black text-theme-primary mb-3">机位分析就绪</h2>
+                <p className="text-theme-muted text-[13px] sm:text-sm leading-relaxed mb-6 sm:mb-8">
                   系统已准备好根据剧本描述穷举 9 个专业电影机位。您可以自由调整机位显示顺序。
                 </p>
                 <button 
                   onClick={handlePreparePrompts}
-                  className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase tracking-[0.3em] rounded-2xl shadow-xl shadow-blue-900/20 transition-all active:scale-95"
+                  className="w-full py-3.5 sm:py-4 btn-primary font-black text-[11px] sm:text-xs uppercase tracking-[0.18em] sm:tracking-[0.3em] rounded-2xl active:scale-95 touch-target"
                 >
                   开始机位分析 (AI Analysis)
                 </button>
              </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-[1600px] mx-auto pb-20">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 max-w-[1600px] mx-auto pb-24 sm:pb-20">
             {layout.map((logicalIdx, visualPos) => (
               <div 
                 key={logicalIdx}
@@ -172,15 +177,15 @@ export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav
       </main>
 
       {shot.matrixPrompts && shot.status === 'pending' && !isBusy && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[55] animate-in slide-in-from-bottom-8 duration-700">
-           <div className="bg-zinc-900/80 backdrop-blur-3xl border border-white/10 p-2 rounded-2xl shadow-2xl flex items-center gap-4">
-              <div className="pl-6 pr-2">
-                 <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-0.5">确认预览矩阵</p>
-                 <p className="text-[9px] text-zinc-500 uppercase tracking-tighter">长按机位可拖拽调整布局顺序，微调满意后点击右侧按钮渲染</p>
+        <div className="fixed bottom-3 sm:bottom-10 left-1/2 -translate-x-1/2 z-[55] animate-in slide-in-from-bottom-8 duration-700 w-[calc(100vw-1rem)] sm:w-auto">
+           <div className="bg-theme-glass backdrop-blur-3xl border border-theme-strong p-3 sm:p-2 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4">
+              <div className="pl-2 sm:pl-6 pr-1 sm:pr-2">
+                 <p className="text-[11px] sm:text-[10px] font-black text-theme-accent uppercase tracking-[0.18em] sm:tracking-widest mb-0.5">确认预览矩阵</p>
+                 <p className="text-[10px] sm:text-[9px] text-theme-muted uppercase tracking-normal sm:tracking-tighter leading-relaxed">长按机位可拖拽调整布局顺序，微调满意后点击右侧按钮渲染</p>
               </div>
               <button 
                 onClick={handleExecute}
-                className="px-8 py-3.5 bg-white text-black hover:bg-blue-600 hover:text-white transition-all rounded-xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg active:scale-95"
+                className="w-full sm:w-auto px-6 sm:px-8 py-3.5 btn-primary transition-all rounded-xl font-black text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.2em] active:scale-95 touch-target"
               >
                 确认并渲染 (Confirm & Render)
               </button>

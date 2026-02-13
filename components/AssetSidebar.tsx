@@ -30,22 +30,22 @@ export const AssetSidebar: React.FC<Props> = ({ state, onUpdate }) => {
   };
 
   return (
-    <aside className="w-80 bg-[#09090b] border-l border-white/[0.04] p-6 overflow-y-auto flex flex-col gap-10 custom-scrollbar h-full">
-      <div className="flex items-center justify-between mb-2">
+    <aside className="w-full bg-theme-panel border-l border-theme-subtle p-4 sm:p-6 overflow-y-auto flex flex-col gap-8 sm:gap-10 custom-scrollbar h-full">
+      <div className="flex items-center justify-between gap-2 mb-1 sm:mb-2">
         <div className="flex items-center gap-3">
-          <div className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.6)] animate-pulse"></div>
-          <h2 className="text-[12px] font-black text-white uppercase tracking-[0.2em]">全局预设参数</h2>
+          <div className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] shadow-[var(--shadow-glow)] animate-pulse"></div>
+          <h2 className="text-[13px] sm:text-[12px] font-black text-theme-primary uppercase tracking-[0.15em] sm:tracking-[0.2em]">全局预设参数</h2>
         </div>
-        <div className="text-[10px] font-mono text-zinc-700">实时同步中</div>
+        <div className="text-[10px] font-mono text-theme-faint hidden sm:block">实时同步中</div>
       </div>
 
       <SpecSection aspectRatio={state.aspectRatio} resolution={state.resolution} onUpdate={onUpdate} />
       
-      <div className="h-px bg-white/5 w-full"></div>
+      <div className="h-px border-t border-theme-subtle w-full"></div>
 
       <StyleSection artStyle={state.artStyle} onUpdate={val => onUpdate({ artStyle: val })} />
 
-      <div className="space-y-10">
+      <div className="space-y-8 sm:space-y-10">
         <AssetBankSection 
           title="角色参考库 (Actors)" type="characters" items={state.characters}
           onRemove={id => removeItem('characters', id)}
@@ -68,12 +68,12 @@ export const AssetSidebar: React.FC<Props> = ({ state, onUpdate }) => {
         />
       </div>
       
-      <div className="mt-auto pt-10 border-t border-white/5 opacity-40 hover:opacity-100 transition-opacity">
+      <div className="mt-auto pt-8 sm:pt-10 border-t border-theme-subtle opacity-70 hover:opacity-100 transition-opacity">
         <div className="flex flex-col items-center gap-2">
-           <div className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.4em]">STATION-OS V4.5</div>
-           <div className="flex gap-4">
-              <span className="text-[9px] text-zinc-700 uppercase font-bold tracking-widest italic">稳定构建版本</span>
-              <span className="text-[9px] text-zinc-700 uppercase font-bold tracking-widest italic">服务在线: 100%</span>
+           <div className="text-[10px] font-black text-theme-muted uppercase tracking-[0.3em] sm:tracking-[0.4em]">STATION-OS V4.5</div>
+           <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+              <span className="text-[10px] sm:text-[9px] text-theme-faint uppercase font-bold tracking-widest italic">稳定构建版本</span>
+              <span className="text-[10px] sm:text-[9px] text-theme-faint uppercase font-bold tracking-widest italic">服务在线: 100%</span>
            </div>
         </div>
       </div>

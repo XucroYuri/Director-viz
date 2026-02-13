@@ -1,0 +1,12 @@
+.git
+.gitignore
+node_modules
+.npm-cache
+dist
+dist-ssr
+.DS_Store
+*.log
+.env.local
+coverage
+tmp
+temp
