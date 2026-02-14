@@ -1,30 +1,79 @@
 
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Omni-Director Pre-viz Workstation | 专业影视预演工作站</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&family=Noto+Sans+SC:wght@300;400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
-    <meta name="theme-color" content="#0a1020">
-    <script>
-      (() => {
-        try {
-          const saved = localStorage.getItem("omni_v4_theme_mode");
-          const mode = saved === "light" || saved === "dark" ? saved : "system";
-          const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-          const resolved = mode === "system" ? (systemDark ? "dark" : "light") : mode;
-          document.documentElement.dataset.theme = resolved;
-          document.documentElement.classList.toggle("dark", resolved === "dark");
-          document.documentElement.classList.toggle("light", resolved === "light");
-          document.documentElement.style.colorScheme = resolved;
-        } catch (_) {
-          document.documentElement.dataset.theme = "dark";
-          document.documentElement.classList.add("dark");
+    <style>
+        :root {
+            --bg: #09090b;
+            --surface: #0e0e11;
+            --border: rgba(255, 255, 255, 0.04);
+            --accent: #3b82f6;
+            --zinc-950: #09090b;
         }
-      })();
-    </script>
+        body {
+            font-family: 'Geist', 'Noto Sans SC', sans-serif;
+            background-color: var(--bg);
+            color: #fafafa;
+            -webkit-font-smoothing: antialiased;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+        /* 商业级滚动条 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .font-mono {
+            font-family: 'Fira Code', 'Geist Mono', monospace;
+        }
+        /* 极致紧凑的表单样式 */
+        input, textarea, select {
+            background-color: rgba(0, 0, 0, 0.3) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 4px !important;
+            font-size: 11px !important;
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
+            color: #d4d4d8 !important;
+        }
+        input:focus, textarea:focus {
+            border-color: var(--accent) !important;
+            box-shadow: 0 0 0 1px var(--accent) !important;
+            outline: none !important;
+        }
+        .workspace-grid {
+            background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.015) 1px, transparent 0);
+            background-size: 32px 32px;
+        }
+        /* 按钮悬停光晕 */
+        .btn-glow:hover:not(:disabled) {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.2);
+            transform: translateY(-1px);
+        }
+        /* SPA 阶段切换动画 */
+        .phase-enter {
+            animation: phaseIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes phaseIn {
+            from { opacity: 0; transform: scale(0.98); filter: blur(10px); }
+            to { opacity: 1; transform: scale(1); filter: blur(0); }
+        }
+</style>
 
   <script type="module" src="/index.tsx"></script>
 </head>
@@ -32,3 +81,4 @@
     <div id="root"></div>
 </body>
 </html>
+
