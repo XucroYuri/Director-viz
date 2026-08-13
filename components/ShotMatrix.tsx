@@ -1,12 +1,14 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Shot, ProjectState } from '../types';
 import { generateMatrixPrompts, generateMasterGridPrompt, generateSingleImage } from '../services/geminiService';
 import { REASSURING_MESSAGES, POSE_LABELS } from '../constants';
 import { useImageProcessing } from '../hooks/useImageProcessing';
+import { imageStorePut, imgKey } from '../hooks/useImageStore';
 import { MatrixConsole } from './matrix/MatrixConsole';
 import { MatrixSlot } from './matrix/MatrixSlot';
 import { ThemeMode } from '../hooks/useTheme';
+import { useQueue } from '../hooks/useQueue';
 
 interface Props {
   shot: Shot;
@@ -16,17 +18,23 @@ interface Props {
   toggleSidebar?: () => void;
   themeMode: ThemeMode;
   onCycleTheme: () => void;
+  queue: ReturnType<typeof useQueue>;
 }
 
-export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav, toggleSidebar, themeMode, onCycleTheme }) => {
+export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav, toggleSidebar, themeMode, onCycleTheme, queue }) => {
   const [isBusy, setIsBusy] = useState(false);
   const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
   const [activeSlots, setActiveSlots] = useState<Set<number>>(new Set());
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const { sliceImageIntoNine } = useImageProcessing();
 
-  // 初始化布局索引
-  const layout = shot.matrixLayout || [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  // 始终引用最新的 shot，避免异步执行时读到旧闭包快照（尤其是拖拽后的 matrixLayout 顺序）
+  const shotRef = useRef(shot);
+  shotRef.current = shot;
+
+  // 始终基于最新 shot 的布局：从 ref 读取，杜绝拖拽后未重渲染即执行导致顺序错位
+  const getLayout = (s: Shot = shotRef.current): number[] => s.matrixLayout || [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const layout = getLayout();
 
   useEffect(() => {
     let interval: any;
@@ -48,33 +56,58 @@ export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav
     }
   };
 
-  const handleExecute = async () => {
-    if (!shot.matrixPrompts) return;
-    setIsBusy(true);
-    onUpdate({ ...shot, status: 'generating' });
-    try {
-      // 渲染时遵循当前自定义布局顺序
-      const orderedPrompts = layout.map(idx => shot.matrixPrompts![idx]);
-      const mp = await generateMasterGridPrompt(project.artStyle, project, shot, orderedPrompts);
-      const allRefs = [
-        ...project.characters.filter(c => mp.includes(c.name) && c.refImage).map(c => c.refImage!),
-        ...project.scenes.filter(s => mp.includes(s.name) && s.refImage).map(s => s.refImage!),
-        ...project.props.filter(p => mp.includes(p.name) && p.refImage).map(p => p.refImage!)
-      ];
-      const masterImg = await generateSingleImage(mp, project.aspectRatio, project.resolution, allRefs);
-      const sliced = await sliceImageIntoNine(masterImg);
-      
-      // 注意：切分出来的 sliced 是按照 masterGrid 里的物理顺序。
-      // 我们需要将其映射回原始逻辑索引，以便后续单机位重绘。
-      const mappedResults = Array(9).fill('');
-      layout.forEach((logicalIdx, visualPos) => {
-        mappedResults[logicalIdx] = sliced[visualPos];
-      });
+  const handleExecute = () => {
+    const current = shotRef.current;
+    if (!current.matrixPrompts) return;
 
-      onUpdate({ ...shot, masterGridImage: masterImg, results: mappedResults, status: 'completed' });
-    } catch (e: any) {
-      onUpdate({ ...shot, status: 'failed' });
-    } finally { setIsBusy(false); }
+    const currentLayout = getLayout(current);
+    setIsBusy(true);
+    onUpdate({ ...current, status: 'generating' });
+
+    queue.enqueue({
+      id: `execute-${current.id}`,
+      execute: async () => {
+        try {
+          // 渲染时遵循当前自定义布局顺序（从 ref 读最新，避免旧快照）
+          const orderedPrompts = currentLayout.map(idx => current.matrixPrompts![idx]);
+          const mp = await generateMasterGridPrompt(project.artStyle, project, current, orderedPrompts);
+          const allRefs = [
+            ...project.characters.filter(c => mp.includes(c.name) && c.refImage).map(c => c.refImage!),
+            ...project.scenes.filter(s => mp.includes(s.name) && s.refImage).map(s => s.refImage!),
+            ...project.props.filter(p => mp.includes(p.name) && p.refImage).map(p => p.refImage!)
+          ];
+          const masterImg = await generateSingleImage(mp, project.aspectRatio, project.resolution, allRefs);
+          const sliced = await sliceImageIntoNine(masterImg);
+
+          // 注意：切分出来的 sliced 是按照 masterGrid 里的物理顺序。
+          // 我们需要将其映射回原始逻辑索引，以便后续单机位重绘。
+          const mappedResults = Array(9).fill('');
+          currentLayout.forEach((logicalIdx, visualPos) => {
+            mappedResults[logicalIdx] = sliced[visualPos];
+          });
+
+          // 图像持久化到 IndexedDB（不占 localStorage 配额），刷新后回填
+          const finalResult: Shot = { ...current, masterGridImage: masterImg, results: mappedResults, status: 'completed' };
+          onUpdate(finalResult);
+          imgPersist(current.id, masterImg, mappedResults);
+
+          setIsBusy(false);
+        } catch (e: any) {
+          console.error("全矩阵渲染失败:", e);
+          const failed = shotRef.current;
+          onUpdate({ ...failed, status: 'failed' });
+          setIsBusy(false);
+        }
+      },
+    });
+  };
+
+  // 把母图与 9 张切图异步写入 IndexedDB
+  const imgPersist = (shotId: string, master: string, results: string[]) => {
+    imageStorePut(imgKey.shotMaster(shotId), master).catch(() => {});
+    results.forEach((r, idx) => {
+      if (r) imageStorePut(imgKey.shotSlice(shotId, idx), r).catch(() => {});
+    });
   };
 
   const handleDrop = (targetPos: number) => {
@@ -156,14 +189,24 @@ export const ShotMatrix: React.FC<Props> = ({ shot, project, onUpdate, toggleNav
                   image={shot.results?.[logicalIdx]} 
                   isRendering={activeSlots.has(logicalIdx)} 
                   onRedraw={async () => {
+                    const s = shotRef.current;
+                    const prompt = s.matrixPrompts![logicalIdx];
                     setActiveSlots(p => new Set(p).add(logicalIdx));
-                    try {
-                      const prompt = shot.matrixPrompts![logicalIdx];
-                      const img = await generateSingleImage(prompt, project.aspectRatio, "1K");
-                      const nr = [...(shot.results || Array(9).fill(''))]; nr[logicalIdx] = img;
-                      onUpdate({ ...shot, results: nr });
-                    } finally { setActiveSlots(p => { const n = new Set(p); n.delete(logicalIdx); return n; }); }
-                  }} 
+                    queue.enqueue({
+                      id: `redraw-${s.id}-${logicalIdx}`,
+                      execute: async () => {
+                        try {
+                          const img = await generateSingleImage(prompt, project.aspectRatio, "1K");
+                          // 重绘结果持久化到 IndexedDB
+                          imageStorePut(imgKey.shotSlice(s.id, logicalIdx), img).catch(() => {});
+                          const nr = [...(s.results || Array(9).fill(''))]; nr[logicalIdx] = img;
+                          onUpdate({ ...s, results: nr });
+                        } finally {
+                          setActiveSlots(p => { const n = new Set(p); n.delete(logicalIdx); return n; });
+                        }
+                      },
+                    });
+                  }}
                   onDownload={() => download(shot.results![logicalIdx], logicalIdx)} 
                   onPromptChange={(val) => {
                     const n = [...(shot.matrixPrompts || [])]; n[logicalIdx] = val;

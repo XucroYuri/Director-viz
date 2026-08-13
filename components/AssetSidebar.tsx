@@ -4,6 +4,7 @@ import { ProjectState } from '../types';
 import { SpecSection } from './sidebar/SpecSection';
 import { StyleSection } from './sidebar/StyleSection';
 import { AssetBankSection } from './sidebar/AssetBankSection';
+import { imageStorePut, imageStoreDelete, imgKey } from '../hooks/useImageStore';
 
 interface Props {
   state: ProjectState;
@@ -14,8 +15,14 @@ export const AssetSidebar: React.FC<Props> = ({ state, onUpdate }) => {
   const handleUpload = (type: string, id: string, file: File) => {
     const reader = new FileReader();
     reader.onloadend = () => {
+      const dataUrl = reader.result as string;
+      if (!dataUrl) return;
+      // 图像写入 IndexedDB（不占 localStorage 配额）
+      imageStorePut(imgKey.asset(id), dataUrl).catch((e) =>
+        console.warn("[AssetSidebar] 参考图持久化失败:", e)
+      );
       const list = (state as any)[type] as any[];
-      onUpdate({ [type]: list.map(i => i.id === id ? { ...i, refImage: reader.result } : i) });
+      onUpdate({ [type]: list.map(i => i.id === id ? { ...i, refImage: dataUrl } : i) });
     };
     reader.readAsDataURL(file);
   };
@@ -26,6 +33,8 @@ export const AssetSidebar: React.FC<Props> = ({ state, onUpdate }) => {
   };
 
   const removeItem = (type: string, id: string) => {
+    // 同步清除 IndexedDB 中的参考图，避免残留孤儿数据
+    imageStoreDelete(imgKey.asset(id)).catch(() => {});
     onUpdate({ [type]: (state as any)[type].filter((i: any) => i.id !== id) });
   };
 

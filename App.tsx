@@ -17,7 +17,8 @@ const ShotMatrix = lazy(() => import('./components/ShotMatrix').then(m => ({ def
 const App: React.FC = () => {
   const p = usePersistence();
   const theme = useTheme();
-  const { runningCount, pendingCount } = useQueue(5);
+  const queue = useQueue(5);
+  const { runningCount, pendingCount } = queue;
   const [isParsing, setIsParsing] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -122,14 +123,15 @@ const App: React.FC = () => {
 
       <Suspense fallback={<div className="h-full flex items-center justify-center animate-pulse"><div className="w-10 h-10 border-2 border-theme-subtle border-t-[var(--accent)] rounded-full animate-spin"></div></div>}>
         {activeShot ? (
-          <ShotMatrix 
-            shot={activeShot} 
-            project={{ ...p.projectMeta, ...p.assetBank, shots: p.shots }} 
+          <ShotMatrix
+            shot={activeShot}
+            project={{ ...p.projectMeta, ...p.assetBank, shots: p.shots }}
             onUpdate={s => p.setShots(prev => prev.map(old => old.id === s.id ? s : old))}
             toggleNav={() => setIsNavOpen(!isNavOpen)}
             toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
             themeMode={theme.mode}
             onCycleTheme={cycleThemeMode}
+            queue={queue}
           />
         ) : (
           <div className="h-full flex items-center justify-center opacity-60 uppercase font-black text-[12px] tracking-[0.45em] text-theme-muted">

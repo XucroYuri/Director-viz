@@ -14,7 +14,6 @@ export interface Shot {
   results?: string[]; // 9张生成的图片URL/Base64
   masterGridImage?: string; // 4K 母图
   status: 'pending' | 'generating' | 'completed' | 'failed';
-  recognizedAssets?: { name: string; refImage: string }[]; // 该镜头识别到的特定资产
 }
 
 export interface Asset {

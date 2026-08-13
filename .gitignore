@@ -23,3 +23,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# OMC 工具运行时状态（缓存/会话/临时），不入库
+.omc/project-memory.json
+.omc/sessions/
+.omc/state/
